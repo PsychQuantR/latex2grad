@@ -62,6 +62,13 @@ whose exponent is symbolic and free of it, the system SHALL retry that power as
 
 - **WHEN** `latex2grad("x^{y}", wrt = c("x", "y"))` is called
 - **THEN** the derivative with respect to `x` SHALL evaluate to `y x^{y-1}`
+- **AND** no term SHALL be listed as out of scope
+
+#### Scenario: DefDiff fails on a symbolic exponent
+
+- **WHEN** `latex2grad("x^{y}", wrt = c("x", "y"))` is called and DefDiff fails on the power
+  (as DefDiff 0.2.0 does)
+- **THEN** the derivative with respect to `x` SHALL be returned as a power, without `exp` or `log`
 - **AND** the result SHALL carry a note about the exp-log rewrite
 - **AND** no term SHALL be listed as out of scope
 
