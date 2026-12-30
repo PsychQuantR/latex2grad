@@ -66,6 +66,7 @@ test_that("symbolic exponents in the base variable are differentiated", {
   expect_true(r$certificate$pass)
 })
 
+# spectra-scenario: differentiation / DefDiff fails on a symbolic exponent
 test_that("the exp-log retry recovers when DefDiff fails on a symbolic power (#3)", {
   real <- latex2grad:::.defdiff_grad
   # Fail where DefDiff 0.2.0 does (symbolic exponent, `v` in the base), whatever
