@@ -56,13 +56,49 @@ test_that("other definitional lowerings are exact", {
   expect_equal(unname(as_function(r)(x = 0.7)), -0.7 * dnorm(0.7), tolerance = 1e-12)
 })
 
-test_that("symbolic exponents in the base variable use the exp-log workaround", {
+test_that("symbolic exponents in the base variable are differentiated", {
   r <- latex2grad("x^{y}", wrt = c("x", "y"))
   expect_equal(nrow(r$out_of_scope), 0L)
-  expect_true(length(r$notes) == 1L)
+  # the exp-log note appears only while DefDiff fails on x^y (0.2.0, PsychQuantR/DefDiff#2)
+  expect_lte(length(r$notes), 1L)
   expect_equal(unname(as_function(r)(x = 1.3, y = 0.4)), c(0.4 * 1.3^-0.6, 1.3^0.4 * log(1.3)),
                tolerance = 1e-12)
   expect_true(r$certificate$pass)
+})
+
+# spectra-scenario: differentiation / DefDiff fails on a symbolic exponent
+test_that("the exp-log retry recovers when DefDiff fails on a symbolic power (#3)", {
+  real <- latex2grad:::.defdiff_grad
+  # Fail where DefDiff 0.2.0 does (symbolic exponent, `v` in the base), whatever
+  # DefDiff version is installed.
+  fails_020 <- function(e, v) {
+    if (!is.call(e)) return(FALSE)
+    if (identical(e[[1L]], as.name("^")) && is.null(latex2grad:::.num_value(e[[3L]])) &&
+        v %in% all.vars(e[[2L]])) return(TRUE)
+    any(vapply(as.list(e)[-1L], fails_020, TRUE, v = v))
+  }
+  local_mocked_bindings(.defdiff_grad = function(f, v) {
+    if (fails_020(f, v)) stop("non-numeric argument to binary operator")
+    real(f, v)
+  })
+  cases <- list(
+    list(tex = "x^{y}", value = c(0.4 * 1.3^-0.6, 1.3^0.4 * log(1.3))),
+    list(tex = "x^{-y}", value = c(-0.4 * 1.3^-1.4, -1.3^-0.4 * log(1.3))),
+    list(tex = "\\sin(x^{y})", value = cos(1.3^0.4) * c(0.4 * 1.3^-0.6, 1.3^0.4 * log(1.3))))
+  for (case in cases) {
+    r <- latex2grad(case$tex, wrt = c("x", "y"))
+    dx <- r$derivative$entries$x
+    expect_equal(nrow(r$out_of_scope), 0L, info = case$tex)
+    expect_length(r$notes, 1L)
+    expect_match(r$notes, "exp(b log a)", fixed = TRUE, info = case$tex)
+    expect_false(latex2grad:::.has_numeric_partial(dx), info = case$tex)
+    # exp(y log x) and x^y have the same value, so only the form shows that
+    # .explog_to_pow turned the result back into a power
+    expect_false(any(c("exp", "log") %in% all.names(dx)), info = case$tex)
+    expect_equal(unname(as_function(r)(x = 1.3, y = 0.4)), case$value, tolerance = 1e-12,
+                 info = case$tex)
+    expect_true(r$certificate$pass, info = case$tex)
+  }
 })
 
 test_that("constant formulas and missing variables give zero, with a warning", {
